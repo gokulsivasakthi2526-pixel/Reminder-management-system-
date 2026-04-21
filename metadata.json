@@ -1,0 +1,6 @@
+{
+  "name": "EchoRemind",
+  "description": "An AI-powered voice assistant that lets you set reminders using natural language speech.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": []
+}

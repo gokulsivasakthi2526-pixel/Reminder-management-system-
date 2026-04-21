@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Reminder Validation
+    function isValidReminder(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.task is string && data.task.size() > 0 && data.task.size() <= 500 &&
+             data.time is timestamp &&
+             data.status in ['pending', 'completed'] &&
+             data.createdAt is timestamp;
+    }
+
+    match /reminders/{reminderId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && isOwner(resource.data.userId);
+
+      allow create: if isSignedIn() && 
+                    isValidId(reminderId) && 
+                    isValidReminder(incoming()) &&
+                    incoming().createdAt == request.time &&
+                    incoming().status == 'pending';
+
+      allow update: if isSignedIn() &&
+                    isOwner(existing().userId) &&
+                    isValidReminder(incoming()) &&
+                    incoming().userId == existing().userId &&
+                    incoming().createdAt == existing().createdAt &&
+                    (
+                      // Action: Change status (mark as completed)
+                      (incoming().diff(existing()).affectedKeys().hasOnly(['status'])) ||
+                      // Action: Edit task or time
+                      (incoming().diff(existing()).affectedKeys().hasOnly(['task', 'time']))
+                    );
+
+      allow delete: if isSignedIn() && isOwner(existing().userId);
+    }
+  }
+}
